@@ -90,6 +90,10 @@ npm test
 npm run check
 ```
 
+两个命令均可跨平台运行，并已覆盖 Windows 与 POSIX shell。`npm run check` 会先校验全部 JavaScript 源文件的语法，再执行测试套件。
+
+Worker 会按明确的字节上限读取请求体，包括没有 `Content-Length` 的分块请求。部署时应让 `MAX_EVENT_BATCH_BYTES`、`MAX_MEDIA_CHUNK_BYTES` 与所选 Git 存储提供方的限制保持一致。
+
 ## 文档
 
 - [架构说明](docs/architecture.md)

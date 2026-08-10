@@ -12,7 +12,7 @@ import {
   mediaObjectPath
 } from "../../../packages/storage-layout/index.js";
 import { catalogWriteSet, planSegmentRotation } from "../../../packages/storage-lifecycle/index.js";
-import { handle, HttpError, json, options, readJson, requireBearer } from "../../../packages/worker-kit/index.js";
+import { handle, HttpError, json, options, readBytes, readJson, requireBearer } from "../../../packages/worker-kit/index.js";
 
 const decoder = new TextDecoder();
 const CATALOG_PATH = "openx/storage/catalog.json";
@@ -193,10 +193,7 @@ async function createEventBatch(request, env) {
 async function putMedia(request, env, hash) {
   requireBearer(request, env.NODE_API_TOKEN);
   if (!/^[a-f0-9]{64}$/u.test(hash)) throw new HttpError(400, "bad_hash", "expected lowercase SHA-256");
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength > Number(env.MAX_MEDIA_CHUNK_BYTES || 8_388_608)) {
-    throw new HttpError(413, "too_large", "media chunk too large");
-  }
+  const bytes = await readBytes(request, Number(env.MAX_MEDIA_CHUNK_BYTES || 8_388_608));
   const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
     .map((byte) => byte.toString(16).padStart(2, "0")).join("");
   if (digest !== hash) throw new HttpError(422, "hash_mismatch", "media hash mismatch");

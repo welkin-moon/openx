@@ -6,7 +6,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "test": "node --test",
-    "check": "find apps packages tests -name '*.js' -print0 | xargs -0 -n1 node --check && npm test"
+    "check": "node scripts/check.mjs && npm test"
   },
   "engines": { "node": ">=20" }
 }
