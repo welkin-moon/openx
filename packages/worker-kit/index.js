@@ -14,12 +14,50 @@ export function json(data, init = {}) {
   return new Response(JSON.stringify(data), { ...init, headers });
 }
 
+export async function readBytes(request, maxBytes) {
+  const limit = Number(maxBytes);
+  if (!Number.isSafeInteger(limit) || limit < 0) {
+    throw new HttpError(500, "invalid_limit", "request body limit is invalid");
+  }
+
+  const lengthHeader = request.headers.get("content-length");
+  if (lengthHeader !== null) {
+    if (!/^\d+$/u.test(lengthHeader)) throw new HttpError(400, "bad_length", "invalid content length");
+    if (Number(lengthHeader) > limit) throw new HttpError(413, "too_large", "request body too large");
+  }
+
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new HttpError(413, "too_large", "request body too large");
+    }
+    chunks.push(value);
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function readJson(request, maxBytes = 2_000_000) {
-  const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > maxBytes) throw new HttpError(413, "too_large", "request body too large");
-  const text = await request.text();
-  if (text.length > maxBytes) throw new HttpError(413, "too_large", "request body too large");
-  try { return JSON.parse(text); } catch { throw new HttpError(400, "bad_json", "invalid JSON"); }
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readBytes(request, maxBytes)));
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(400, "bad_json", "invalid JSON");
+  }
 }
 
 export function requireBearer(request, expected) {

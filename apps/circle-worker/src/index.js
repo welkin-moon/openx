@@ -21,8 +21,20 @@ async function ingest(request, env) {
   if (!event.kind.startsWith("circle.")) throw new HttpError(422, "wrong_kind", "only circle.* events are accepted");
   await env.STATE.put(`event:${event.id}`, JSON.stringify(event));
   const object = event.payload.object;
-  if (object && event.kind === "circle.admit") await env.STATE.put(`feed:${event.createdAt}:${event.id}`, JSON.stringify({ object, source: event.payload.source, admittedBy: event.actor, eventId: event.id }));
-  if (object && event.kind === "circle.reject") await env.STATE.delete(`object:${object}`);
+  if (object && event.kind === "circle.admit") {
+    const previous = await env.STATE.get(`feed-index:${object}`);
+    if (previous) await env.STATE.delete(previous);
+    const key = `feed:${event.createdAt}:${event.id}`;
+    await env.STATE.put(key, JSON.stringify({ object, source: event.payload.source, admittedBy: event.actor, eventId: event.id }));
+    await env.STATE.put(`feed-index:${object}`, key);
+    await env.STATE.delete(`feed-rejected:${object}`);
+  }
+  if (object && event.kind === "circle.reject") {
+    const key = await env.STATE.get(`feed-index:${object}`);
+    if (key) await env.STATE.delete(key);
+    await env.STATE.delete(`feed-index:${object}`);
+    await env.STATE.put(`feed-rejected:${object}`, "1");
+  }
   if (object && event.kind === "circle.submit") await env.STATE.put(`submission:${object}`, JSON.stringify(event));
   if (event.kind.startsWith("circle.governance.") || event.kind.startsWith("circle.moderation.")) await env.STATE.put(`governance:${event.createdAt}:${event.id}`, JSON.stringify(event));
   return json({ ok: true, eventId: event.id }, { status: 201 });
@@ -31,7 +43,8 @@ async function ingest(request, env) {
 async function feed(env, limit) {
   const keys = await env.STATE.list({ prefix: "feed:", limit: Math.min(limit, 200) });
   const values = await Promise.all(keys.keys.map((key) => env.STATE.get(key.name, "json")));
-  return values.filter(Boolean).reverse();
+  const rejected = await Promise.all(values.map((value) => value?.object ? env.STATE.get(`feed-rejected:${value.object}`) : null));
+  return values.filter((value, index) => value && !rejected[index]).reverse();
 }
 
 async function route(request, env) {

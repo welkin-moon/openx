@@ -90,6 +90,10 @@ npm test
 npm run check
 ```
 
+Both commands are cross-platform and are verified on Windows as well as POSIX shells. `npm run check` validates every JavaScript source file before running the test suite.
+
+Worker request bodies are consumed with explicit byte limits, including chunked requests without a `Content-Length` header. Keep `MAX_EVENT_BATCH_BYTES` and `MAX_MEDIA_CHUNK_BYTES` aligned with the limits of the selected Git provider.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)
